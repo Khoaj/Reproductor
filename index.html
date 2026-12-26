@@ -53,7 +53,7 @@ window.onYouTubeIframeAPIReady = () => {
     events: {
       onReady: () => { listo = true; ejecutar(pendiente); },
       onStateChange: e => { if (e.data === 1) estado.textContent = player.getVideoData().title; },
-      onError: () => { estado.textContent = 'Ese video no se puede reproducir'; player.nextVideo(); }
+      onError: e => { fallo = 'Error ' + e.data; }
     }
   });
 };
@@ -72,6 +72,20 @@ if (window.Alexa) {
 } else {
   cargarYouTube();
 }
+
+let fallo = '', antes = '', ultimo = {};
+setInterval(() => {
+  if (!listo) return;
+  const id = player.getVideoData().video_id;
+  const t = Math.round(player.getCurrentTime() || 0);
+  const total = Math.round(player.getDuration() || 0);
+  if (ultimo.id && id !== ultimo.id) {
+    antes = 'La anterior saltó en ' + ultimo.t + ' de ' + ultimo.total + ' s';
+    fallo = '';
+  }
+  ultimo = { id, t, total };
+  estado.textContent = t + ' / ' + total + ' s. ' + antes + ' ' + fallo;
+}, 1000);
 </script>
 </body>
 </html>
