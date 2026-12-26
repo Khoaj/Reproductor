@@ -6,21 +6,57 @@
 <title>Reproductor familiar</title>
 <style>
   html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif}
+  body{display:flex;flex-direction:column}
+  #video{flex:1;min-height:0}
   #player{width:100%;height:100%}
-  #estado{position:fixed;top:0;left:0;right:0;padding:8px;background:#000a;font-size:20px}
-  #tocar{position:fixed;right:16px;bottom:64px;padding:16px 28px;font-size:24px}
+  #estado{text-align:center;padding:4px;font-size:18px}
+  nav{display:flex}
+  button{flex:1;padding:14px;font-size:22px;background:#222;color:#fff;border:1px solid #000}
 </style>
 </head>
 <body>
-<div id="player"></div>
-<div id="estado">Cargando…</div>
-<button id="tocar" hidden>Reproducir</button>
+<div id="video"><div id="player"></div></div>
+<div id="estado">Di: busca, y el nombre de la canción</div>
+<nav>
+  <button data-accion="anterior">Anterior</button>
+  <button data-accion="saltar" data-segundos="-15">-15 s</button>
+  <button data-accion="alternar">Pausa o seguir</button>
+  <button data-accion="saltar" data-segundos="15">+15 s</button>
+  <button data-accion="siguiente">Siguiente</button>
+</nav>
 <script src="https://cdn.html.games.alexa.a2z.com/alexa-html/latest/alexa-html.js"></script>
 <script>
 const estado = document.getElementById('estado');
-const boton = document.getElementById('tocar');
-let videoId = 'M7lc1UVf-VE';   // video de prueba de YouTube
-let player;
+let player, listo = false, pendiente;
+
+function ejecutar(m) {
+  if (!m || m.accion === 'abrir') return;
+  if (!listo) { if (m.accion === 'poner') pendiente = m; return; }
+  const acciones = {
+    poner: () => player.loadPlaylist(m.ids),
+    siguiente: () => player.nextVideo(),
+    anterior: () => player.previousVideo(),
+    pausa: () => player.pauseVideo(),
+    continuar: () => player.playVideo(),
+    alternar: () => player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(),
+    saltar: () => player.seekTo(Math.max(0, player.getCurrentTime() + Number(m.segundos)), true)
+  };
+  acciones[m.accion]?.();
+}
+
+document.querySelectorAll('button').forEach(b => b.onclick = () => ejecutar(b.dataset));
+
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', {
+    width: '100%', height: '100%',
+    playerVars: { autoplay: 1, playsinline: 1 },
+    events: {
+      onReady: () => { listo = true; ejecutar(pendiente); },
+      onStateChange: e => { if (e.data === 1) estado.textContent = player.getVideoData().title; },
+      onError: () => { estado.textContent = 'Ese video no se puede reproducir'; player.nextVideo(); }
+    }
+  });
+};
 
 function cargarYouTube() {
   const s = document.createElement('script');
@@ -28,25 +64,9 @@ function cargarYouTube() {
   document.body.appendChild(s);
 }
 
-window.onYouTubeIframeAPIReady = () => {
-  player = new YT.Player('player', {
-    width: '100%', height: '100%', videoId,
-    playerVars: { autoplay: 1, playsinline: 1 },
-    events: {
-      onReady: e => { e.target.playVideo(); boton.hidden = false; estado.textContent = 'Toca Reproducir si no suena'; },
-      onStateChange: e => {
-        const suena = e.data === YT.PlayerState.PLAYING;
-        estado.hidden = boton.hidden = suena;
-      },
-      onError: e => { estado.hidden = false; estado.textContent = 'Error de YouTube: ' + e.data; }
-    }
-  });
-};
-boton.onclick = () => player.playVideo();
-
 if (window.Alexa) {
   Alexa.create({ version: '1.1' })
-    .then(({ message }) => { if (message && message.videoId) videoId = message.videoId; })
+    .then(({ alexa, message }) => { alexa.skill.onMessage(ejecutar); ejecutar(message); })
     .catch(() => {})
     .finally(cargarYouTube);
 } else {
